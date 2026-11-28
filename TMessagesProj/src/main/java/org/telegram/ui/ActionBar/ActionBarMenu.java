@@ -24,10 +24,13 @@ import androidx.annotation.Nullable;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.Utilities;
 import org.telegram.ui.Adapters.FiltersView;
+import org.telegram.ui.Components.CubicBezierInterpolator;
 import org.telegram.ui.Components.RLottieDrawable;
 
 import java.util.ArrayList;
 import java.util.Map;
+
+import me.vkryl.android.animator.FactorAnimator;
 
 public class ActionBarMenu extends LinearLayout {
 
@@ -651,10 +654,26 @@ public class ActionBarMenu extends LinearLayout {
         super.onMeasure(widthMeasureSpec, heightMeasureSpec);
     }
 
-    private View widthAnchorView;
-
-    public void setWidthAnchorView(View widthAnchorView) {
-        this.widthAnchorView = widthAnchorView;
+    // Width the search field still occupies while it fades out after closing.
+    public int getClosingSearchFieldWidth() {
+        int width = 0;
+        for (int a = 0, N = getChildCount(); a < N; a++) {
+            final View view = getChildAt(a);
+            if (!(view instanceof ActionBarMenuItem)) continue;
+            final ActionBarMenuItem item = (ActionBarMenuItem) view;
+            if (!item.isSearchField() || !item.isSearchFieldVisible() || item.isSearchFieldVisible2()) continue;
+            View child = item.getSearchContainer();
+            while (child != null && child.getParent() != this) {
+                child = child.getParent() instanceof View ? (View) child.getParent() : null;
+            }
+            if (child == null || child.getVisibility() == GONE) continue;
+            width += child.getMeasuredWidth();
+            if (child.getLayoutParams() instanceof MarginLayoutParams) {
+                final MarginLayoutParams lp = (MarginLayoutParams) child.getLayoutParams();
+                width += lp.leftMargin + lp.rightMargin;
+            }
+        }
+        return width;
     }
 
     public int getItemsWidth() {
@@ -674,11 +693,6 @@ public class ActionBarMenu extends LinearLayout {
             }
         }
 
-        if (widthAnchorView != null) {
-            mLeft = widthAnchorView.getX();
-            mRight = getWidth() + dp(5);
-        }
-
         return found ? (int)(mRight - mLeft) : 0;
     }
 
@@ -687,6 +701,9 @@ public class ActionBarMenu extends LinearLayout {
         super.onLayout(changed, l, t, r, b);
         if (onLayoutListener != null) {
             onLayoutListener.run();
+        }
+        if (parentActionBar != null) {
+            parentActionBar.checkMenuItemsWidth();
         }
     }
 

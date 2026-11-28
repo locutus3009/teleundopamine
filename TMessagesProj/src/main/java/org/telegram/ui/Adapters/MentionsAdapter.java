@@ -15,7 +15,9 @@ import android.Manifest;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.graphics.PorterDuff;
 import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
 import android.location.Location;
 import android.os.Build;
 import android.text.Spanned;
@@ -56,6 +58,7 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_bots;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.ActionBar.ThemeBind;
 import org.telegram.ui.Business.QuickRepliesActivity;
 import org.telegram.ui.Business.QuickRepliesController;
 import org.telegram.ui.Cells.BotSwitchCell;
@@ -116,6 +119,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
     private ArrayList<MediaDataController.KeywordResult> searchResultSuggestions;
     private String[] lastSearchKeyboardLanguage;
     private ArrayList<TLRPC.User> searchResultCommandsUsers;
+    private ArrayList<Boolean> searchResultCommandsEphemeral;
     private ArrayList<TLRPC.BotInlineResult> searchResultBotContext;
     private long searchResultBotContextSwitchUserId;
     private TLRPC.TL_inlineBotSwitchPM searchResultBotContextSwitch;
@@ -203,6 +207,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         }
     };
 
+    private final NotificationCenter.ObserversGroup observersGroup;
+
     public MentionsAdapter(Context context, boolean darkTheme, long did, long threadMessageId, MentionsAdapterDelegate mentionsAdapterDelegate, Theme.ResourcesProvider resourcesProvider, boolean stories) {
         this.resourcesProvider = resourcesProvider;
         mContext = context;
@@ -225,12 +231,17 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 }
             }
         });
+
+        observersGroup = NotificationCenter.getInstance(currentAccount)
+            .createWeakObserversGroup(this)
+            .add(NotificationCenter.recentDocumentsDidLoad)
+            .add(NotificationCenter.stickersDidLoad);
+
         if (!darkTheme) {
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoaded);
-            NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.fileLoadFailed);
+            observersGroup
+                .add(NotificationCenter.fileLoaded)
+                .add(NotificationCenter.fileLoadFailed);
         }
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.recentDocumentsDidLoad);
-        NotificationCenter.getInstance(currentAccount).addObserver(this, NotificationCenter.stickersDidLoad);
     }
 
     public TLRPC.User getFoundContextBot() {
@@ -475,12 +486,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         searchingContextUsername = null;
         searchingContextQuery = null;
         noUserName = false;
-        if (!isDarkTheme) {
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoaded);
-            NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.fileLoadFailed);
-        }
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.recentDocumentsDidLoad);
-        NotificationCenter.getInstance(currentAccount).removeObserver(this, NotificationCenter.stickersDidLoad);
+        observersGroup.removeAllObservers();
     }
 
     public void setParentFragment(ChatActivity fragment) {
@@ -887,6 +893,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 searchResultUsernames = null;
                 searchResultUsernamesMap = null;
                 searchResultCommands = null;
+                searchResultCommandsEphemeral = null;
                 quickReplies = null;
                 searchResultSuggestions = null;
                 searchResultCommandsHelp = null;
@@ -969,7 +976,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             AndroidUtilities.cancelRunOnUIThread(checkAgainRunnable);
             checkAgainRunnable = null;
         }
-        if (TextUtils.isEmpty(text) || text.length() > MessagesController.getInstance(currentAccount).maxMessageLength) {
+        if (TextUtils.isEmpty(text) || text.length() > MessagesController.getInstance(currentAccount).getMaxMessageLength()) {
             searchForContextBot(null, null);
             delegate.needChangePanelVisibility(false);
             lastText = null;
@@ -1450,6 +1457,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             stickers = null;
             quickReplies = null;
             searchResultCommands = null;
+            searchResultCommandsEphemeral = null;
             searchResultCommandsHelp = null;
             searchResultCommandsUsers = null;
             searchResultSuggestions = null;
@@ -1540,6 +1548,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             searchResultUsernamesMap = null;
             quickReplies = null;
             searchResultCommands = null;
+            searchResultCommandsEphemeral = null;
             searchResultCommandsHelp = null;
             searchResultCommandsUsers = null;
             searchResultSuggestions = null;
@@ -1551,15 +1560,17 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             ArrayList<String> newResult = new ArrayList<>();
             ArrayList<String> newResultHelp = new ArrayList<>();
             ArrayList<TLRPC.User> newResultUsers = new ArrayList<>();
+            ArrayList<Boolean> newResultEphemeral = new ArrayList<>();
             final String command = result.toString().toLowerCase();
             for (int b = 0; b < botInfo.size(); b++) {
                 TL_bots.BotInfo info = botInfo.valueAt(b);
                 for (int a = 0; a < info.commands.size(); a++) {
-                    TLRPC.TL_botCommand botCommand = info.commands.get(a);
+                    TLRPC.BotCommand botCommand = info.commands.get(a);
                     if (botCommand != null && botCommand.command != null && botCommand.command.startsWith(command)) {
                         newResult.add("/" + botCommand.command);
                         newResultHelp.add(botCommand.description);
                         newResultUsers.add(messagesController.getUser(info.user_id));
+                        newResultEphemeral.add(botCommand.ephemeral);
                     }
                 }
             }
@@ -1588,6 +1599,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             searchResultCommands = newResult;
             searchResultCommandsHelp = newResultHelp;
             searchResultCommandsUsers = newResultUsers;
+            searchResultCommandsEphemeral = newResultEphemeral;
             contextMedia = false;
             searchResultBotContext = null;
             notifyDataSetChanged();
@@ -1605,6 +1617,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 searchResultUsernames = null;
                 searchResultUsernamesMap = null;
                 searchResultCommands = null;
+                searchResultCommandsEphemeral = null;
                 quickReplies = null;
                 searchResultCommandsHelp = null;
                 searchResultCommandsUsers = null;
@@ -1617,6 +1630,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             searchResultUsernamesMap = null;
             searchResultSuggestions = null;
             searchResultCommands = null;
+            searchResultCommandsEphemeral = null;
             quickReplies = null;
             searchResultCommandsHelp = null;
             searchResultCommandsUsers = null;
@@ -1847,17 +1861,36 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 if (i < 0 || i >= searchResultCommands.size()) {
                     return null;
                 }
+
+                final String result;
+                TLRPC.User searchUser = null;
                 if (searchResultCommandsUsers != null && (botsCount != 1 || info instanceof TLRPC.TL_channelFull)) {
                     if (searchResultCommandsUsers.get(i) != null) {
-                        return String.format("%s@%s", searchResultCommands.get(i), searchResultCommandsUsers.get(i) != null ? UserObject.getPublicUsername(searchResultCommandsUsers.get(i)) : "");
+                        searchUser = searchResultCommandsUsers.get(i);
+                        result = String.format("%s@%s", searchResultCommands.get(i), searchUser != null ? UserObject.getPublicUsername(searchUser) : "");
                     } else {
-                        return String.format("%s", searchResultCommands.get(i));
+                        result =String.format("%s", searchResultCommands.get(i));
                     }
+                } else {
+                    result = searchResultCommands.get(i);
                 }
-                return searchResultCommands.get(i);
+                if (searchResultCommandsEphemeral != null && searchResultCommandsEphemeral.get(i) == true) {
+                    return new EphemeralCommand(result, searchUser != null ? searchUser.id : 0);
+                }
+                return result;
             }
         }
         return null;
+    }
+
+    public static class EphemeralCommand {
+        public final String command;
+        public final long botUserId;
+
+        public EphemeralCommand(String command, long botUserId) {
+            this.command = command;
+            this.botUserId = botUserId;
+        }
     }
 
     public boolean isLongClickEnabled() {
@@ -1908,7 +1941,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                 TextView textView = new TextView(mContext);
                 textView.setPadding(dp(8), dp(8), dp(8), dp(8));
                 textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 14);
-                textView.setTextColor(getThemedColor(Theme.key_windowBackgroundWhiteGrayText2));
+                ThemeBind.textColor(textView, Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider);
                 view = textView;
                 break;
             case 5:
@@ -1924,7 +1957,11 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
                         super.onMeasure(MeasureSpec.makeMeasureSpec(MeasureSpec.getSize(widthMeasureSpec), MeasureSpec.EXACTLY), MeasureSpec.makeMeasureSpec(dp(8), MeasureSpec.EXACTLY));
                     }
                 };
-                CombinedDrawable combinedDrawable = new CombinedDrawable(new ColorDrawable(stories ? Theme.multAlpha(0xFFFFFFFF, .15f) : Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider)), Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.getColor(Theme.key_windowBackgroundGrayShadow, resourcesProvider)), 0, 0);
+                final ColorDrawable dividerBackground = new ColorDrawable(stories ? Theme.multAlpha(0xFFFFFFFF, .15f) : Theme.getColor(Theme.key_windowBackgroundGray, resourcesProvider));
+                if (!stories) {
+                    ThemeBind.drawableColorFilter(view, dividerBackground, Theme.key_windowBackgroundGray, resourcesProvider, PorterDuff.Mode.SRC_IN);
+                }
+                CombinedDrawable combinedDrawable = new CombinedDrawable(dividerBackground, Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.getColor(Theme.key_windowBackgroundGrayShadow, resourcesProvider)), 0, 0);
                 combinedDrawable.setFullsize(true);
                 view.setBackground(combinedDrawable);
                 break;
@@ -2009,7 +2046,8 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             } else if (searchResultCommands != null && position >= 0 && position < searchResultCommands.size()) {
                 final String help = searchResultCommandsHelp != null && position >= 0 && position < searchResultCommandsHelp.size() ? searchResultCommandsHelp.get(position) : null;
                 final TLRPC.User user = searchResultCommandsUsers != null && position >= 0 && position < searchResultCommandsUsers.size() ? searchResultCommandsUsers.get(position) : null;
-                cell.setBotCommand(searchResultCommands.get(position), help, user);
+                final boolean ephemeral = searchResultCommandsEphemeral != null && position >= 0 && position < searchResultCommandsEphemeral.size() ? searchResultCommandsEphemeral.get(position) : null;
+                cell.setBotCommand(searchResultCommands.get(position), help, user, ephemeral);
             }
             cell.setDivider(USE_DIVIDERS && (isReversed ? position > 0 : position < getItemCount() - 1));
         }
@@ -2085,7 +2123,23 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
         return hintHashtag != null && position == 0;
     }
 
-    public static class HashtagHint extends LinearLayout {
+    public static class HashtagHint extends LinearLayout implements Theme.Colorable {
+
+        private Drawable hashtagBackground;
+
+        @Override
+        public void updateColors() {
+            try {
+                if (hashtagBackground != null) {
+                    Theme.setDrawableColor(hashtagBackground, Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider));
+                    if (imageView != null) {
+                        imageView.invalidate();
+                    }
+                }
+            } catch (Exception e) {
+                org.telegram.messenger.FileLog.e(e);
+            }
+        }
 
         private final Theme.ResourcesProvider resourcesProvider;
         private final BackupImageView imageView;
@@ -2111,12 +2165,12 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
 
             titleView = new TextView(context);
             titleView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 15);
-            titleView.setTextColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider));
+            ThemeBind.textColor(titleView, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider);
             textLayout.addView(titleView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
 
             textView = new TextView(context);
             textView.setTextSize(TypedValue.COMPLEX_UNIT_DIP, 13);
-            textView.setTextColor(transparent ? Theme.multAlpha(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText, resourcesProvider), .5f) : Theme.getColor(Theme.key_windowBackgroundWhiteGrayText2, resourcesProvider));
+            ThemeBind.textColor(textView, transparent ? ThemeBind.multAlpha(Theme.key_windowBackgroundWhiteBlackText, .5f) : ThemeBind.of(Theme.key_windowBackgroundWhiteGrayText2), resourcesProvider);
             textLayout.addView(textView, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT));
         }
 
@@ -2124,7 +2178,7 @@ public class MentionsAdapter extends RecyclerListView.SelectionAdapter implement
             if (hashtag == null) return;
             if (type == 0) {
                 CombinedDrawable drawable = new CombinedDrawable(
-                    Theme.createRoundRectDrawable(dp(28), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)),
+                    hashtagBackground = Theme.createRoundRectDrawable(dp(28), Theme.getColor(Theme.key_featuredStickers_addButton, resourcesProvider)),
                     getContext().getResources().getDrawable(R.drawable.menu_hashtag).mutate()
                 );
                 drawable.setIconOffset(dp(-0.66f), 0);
