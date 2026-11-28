@@ -335,28 +335,15 @@ Three blocking messages **changed wording** in the Detox consolidation (forward 
 
 ### Installing on Device
 
-#### Via USB
+#### Via USB (the only supported way)
+
+**Debugging and installs go over the USB cable only.** Wireless ADB used to work (QR pairing from Android Studio) but broke after several Samsung One UI updates — suspected phone-side change. Diagnosed 2026-11-28: the phone cannot ARP-resolve the PC (`ip neigh` on the phone shows the PC as `FAILED`, while router/PC/ufw were ruled out), so `adb pair` (code or QR) always fails with `protocol fault (couldn't read status message)`. Do not try to fix it, and **never toggle Wi-Fi or other network state** on the phone (`adb shell svc wifi ...`) or on the PC (nmcli/iwctl) — that breaks the user's live connection.
+
 ```bash
-adb install path/to/app.apk
-```
-
-#### Via Wireless ADB (Recommended)
-```bash
-# One-time setup on phone:
-# Settings → Developer Options → Wireless Debugging → Enable
-
-# On computer:
-adb pair IP:PORT  # Use pairing code from phone
-adb connect IP:PORT
-
-# Verify connection
-adb devices
-
-# Install
-adb install /path/to/app.apk
-
-# Reinstall (update existing app)
-adb install -r /path/to/app.apk
+# Phone: Developer Options → USB debugging on; accept the "Allow USB debugging?" prompt on first connect
+adb devices                                                        # must show "device", not "unauthorized"
+adb install -r TMessagesProj_App/build/outputs/apk/afat/release/app.apk   # -r keeps app data
+adb logcat                                                         # runtime logs
 ```
 
 #### Manual Installation
