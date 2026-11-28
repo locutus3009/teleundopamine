@@ -1,5 +1,6 @@
 package org.telegram.ui.community;
 
+import org.telegram.messenger.Detox;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.lerp;
 import static org.telegram.messenger.LocaleController.formatPluralString;
@@ -229,6 +230,10 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
         filteredSearchView.setUiCallback(new FilteredSearchView.UiCallback() {
             @Override
             public void goToMessage(MessageObject messageObject) {
+                if (Detox.guardOpenPeer(parentFragment, currentAccount, messageObject.getDialogId())) {
+                    dismiss();
+                    return;
+                }
                 parentFragment.presentFragment(SearchViewPager.createFragmentFromMessage(currentAccount, messageObject));
                 dismiss();
             }
@@ -495,6 +500,10 @@ public class CommunitySheet extends BottomSheet implements NotificationCenter.No
 
         final CommunityChatType communityChatType = CommunityUtils.getCommunityChatType(currentAccount, dialogId);
         if (communityChatType == CommunityChatType.YouAreIn || communityChatType == CommunityChatType.YouCanView) {
+            if (Detox.guardOpenPeer(parentFragment, currentAccount, dialogId)) {
+                dismiss();
+                return;
+            }
             if (parentFragment instanceof ChatActivity) {
                 TLRPC.Chat parentChat = ((ChatActivity) parentFragment).getCurrentChat();
                 TLRPC.User parentUser = ((ChatActivity) parentFragment).getCurrentUser();

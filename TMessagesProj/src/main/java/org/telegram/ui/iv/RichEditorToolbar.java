@@ -1,5 +1,6 @@
 package org.telegram.ui.iv;
 
+import org.telegram.messenger.Detox;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.LocaleController.getString;
 
@@ -185,6 +186,9 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
         ThemeBind.colorFilter(aiButton, Theme.key_windowBackgroundWhiteBlackText, resourcesProvider, PorterDuff.Mode.SRC_IN);
         aiButton.setBackground(RichEditor.withShadow(trackFill(aiButton, Theme.key_glass_targetMainTabs, Theme.createRadSelectorDrawable(color(Theme.key_glass_targetMainTabs), Theme.blendOver(color(Theme.key_glass_targetMainTabs), color(Theme.key_listSelector)), dp(22), dp(22)))));
         bottomPanel.addView(aiButton, LayoutHelper.createLinear(44, 44, 0, Gravity.LEFT | Gravity.CENTER_VERTICAL, 0, 0, 8, 0));
+        if (Detox.AI_EDITOR_BLOCKED) {
+            aiButton.setVisibility(View.GONE);
+        }
         ScaleStateListAnimator.apply(aiButton);
         aiButton.setContentDescription("AI");
         aiButton.setOnClickListener(v -> delegate.onAi());
@@ -407,6 +411,9 @@ public class RichEditorToolbar extends FrameLayout implements Theme.Colorable {
         aiStyleButton.setContentDescription(getString(R.string.AIEditor));
         aiStyleButton.setOnClickListener(v -> delegate.onAiStyle());
         formattingLayout1.addView(aiStyleButton, LayoutHelper.createLinear(38, 38, Gravity.CENTER_VERTICAL));
+        if (Detox.AI_EDITOR_BLOCKED) {
+            aiStyleButton.setVisibility(View.GONE);
+        }
 
         sendButton = new ChatActivityEnterView.SendButton(context, R.drawable.send_plane_24, resourcesProvider, true) {
             @Override

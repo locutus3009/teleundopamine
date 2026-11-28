@@ -6,6 +6,11 @@ A modified version of the official Telegram Android client designed to reduce do
 
 ### Build Commands
 
+Since 13.x all native sources live in git submodules. After a fresh clone or an upstream merge:
+```bash
+git submodule update --init --recursive   # several GB; test262 under widget-sandbox is iOS-only and may stay uninitialised
+```
+
 Android Studio is not installed. All builds run from the CLI; `org.gradle.java.home` in `gradle.properties` points at JDK 17.
 
 ```bash
@@ -69,7 +74,7 @@ Each returns `true` meaning "blocked, bulletin shown, caller must return now".
 |---|---|---|
 | `guardOpen(f, Chat)` | Opening a channel/group we have not joined | `ChatActivity` — `URLSpanUserMention` handler, `didPressChannelAvatar()` (forward header + channel reply icon); `MessagesController` — `openChatOrProfileWith()` (story links), `openByUserName()` cached path, `openByUserName()` async callback |
 | `guardOpen(f, User)` | Opening a bot we have not added as a contact | `ChatActivity` — `URLSpanUserMention` handler, `didPressUserAvatar()` (forward headers only); `MessagesController` — `openChatOrProfileWith()`, `openByUserName()` cached path, `openByUserName()` async callback |
-| `guardOpenPeer(f, acct, peerId)` | Same, for a raw peer id | `LaunchActivity` — username-resolution callback (t.me / tg:// URL intents) |
+| `guardOpenPeer(f, acct, peerId)` | Same, for a raw peer id | `LaunchActivity` — username-resolution callback (t.me / tg:// URL intents); `CommunitySheet` — tap on a "chats you can view" row, and `goToMessage` from the community-wide message search (13.x Communities feature) |
 | `guardSubscribe(f)` | Joining a channel/group from mobile (always) | `ProfileActivity.onJoinClicked()`; `ChatActivity` bottom-overlay JOIN button; `ArticleViewer.joinChannel()` (Instant View channel block — it sends `TL_channels_joinChannel` directly, bypassing `addUserToChat`, so it needs its own guard); `TopicsFragment.joinToGroup()` (forum JOIN); the "Join channel" item in the channel-recommendation preview menu (`ChatActivity`, `SharedMediaLayout`); `JoinGroupAlert` (reachable from star-subscription renewal, not only from invite links) |
 | `guardComments(f, chat, discussion)` | Comments/discussion: not subscribed, or listed in `blocked_comments.txt` | `ChatActivity.didPressCommentButton()` (`discussion=false`); `ProfileActivity.openDiscussion()` (`discussion=true`) |
 | `guardSearch(f, chat, user)` | In-chat search for chats named in `blocked_chats.txt` | `ChatActivity.openSearchWithText()`, `openSearchWithUser()`, `openSearchWithChat()` |
@@ -98,7 +103,7 @@ The upstream code stays live behind each flag.
 | `RECOMMENDATIONS_BLOCKED` | Similar Channels / Similar Bots | `MessagesController.getChannelRecommendations()` — returns null, so every consumer hides itself |
 | `PUBLIC_POSTS_BLOCKED` | The "Public posts" surfaces | `SearchViewPager.updateItems()` (global-search tab); `ChatActivity` hashtag tab strip — `getItemCount()` **and** `defaultSearchPage` (**hard-coupled: desyncing them makes `scrollToTab(2)` target a tab that is not there and crash**); `DialogsSearchAdapter` inline hashtag-preview request; the **"Posts" tab** in global search (`SearchViewPager`) plus `PostsSearchContainer.load()` — that tab used to send the raw query out and filter results only post-hoc |
 | `PROFILE_CHANNEL_BLOCKED` | The "Personal Channel" row in user profiles | `ProfileActivity.updateRowsIds()` |
-| `AI_EDITOR_BLOCKED` | The AI Editor. **12.8.1 deleted upstream's own server gate** — `aiEditorAvailable()` and the `ai_compose_styles` app_config key are gone, so this constant is now the *only* thing hiding the feature | `ChatActivityEnterView.showAiButton()`, `ChatAttachAlert.showAiButton()`, `CaptionPhotoViewer.showAiButton()`, `LinkManager.handleAiStyle()` (the `t.me/addstyle` deep link), `PremiumPreviewFragment` (drops the Premium feature row) |
+| `AI_EDITOR_BLOCKED` | The AI Editor. **12.8.1 deleted upstream's own server gate** — `aiEditorAvailable()` and the `ai_compose_styles` app_config key are gone, so this constant is now the *only* thing hiding the feature | `ChatActivityEnterView.showAiButton()` (also covers the 13.x `richDraftActive` term), `ChatAttachAlert.showAiButton()`, `CaptionPhotoViewer.showAiButton()`, `LinkManager.handleAiStyle()` (the `t.me/addstyle` deep link), `PremiumPreviewFragment` (drops the Premium feature row); the 13.x Rich Editor — `RichEditor` and `RichEditorToolbar`, each hides `aiButton` (opens `RichAIComposeSheet`) and `aiStyleButton` |
 | `PACK_SEARCH_BLOCKED` | Global public sticker/emoji **pack** search — the "Global Search Result" carousel with its add-pack CTA. New in 12.8; upstream itself had it commented out at 12.6.4 and switched it back on. Searching *installed* packs is unaffected — it never reaches this method | `MediaDataController.searchStickerSets()` — returns an empty list |
 | `GUEST_BOT_HINTS_BLOCKED` | Server-ranked "guest bots" merged into the `@`-mention autocomplete | `MentionsAdapter` |
 
@@ -120,7 +125,7 @@ This is a fork of the official Telegram Android app with specific modifications 
 7. **Invite link blocking** - Prevent joining groups/channels via invite links on mobile
 8. **Similar channels disabled** - Completely remove the "Similar Channels" recommendation feature
 
-**Current Base Version**: Telegram Android 12.8.1 (build 6916)
+**Current Base Version**: Telegram Android 13.2.2 (build 7303)
 **Package Name**: `org.telegram.messenger.detox`
 **Custom Features**: Chat blocklist, search filtering, channel discovery removal, mobile subscription blocking, comment control, link isolation, invite blocking, similar channels disabled, profile channel blocking, auto-update disabled
 
@@ -513,7 +518,7 @@ grep APP_VERSION gradle.properties
 
 **Update from Upstream**
 ```bash
-git fetch upstream --tags
+git fetch origin --tags
 git tag -l | grep -E '^release-[0-9]+\.[0-9]+\.0$' | tail -5
 git merge release-X.Y.0  # Replace with desired version
 # Resolve conflicts, test, rebuild
@@ -588,7 +593,7 @@ This client is designed with these principles:
 
 ### Repository Structure
 
-- **Upstream Origin**: https://github.com/DrKLO/Telegram (Official Telegram Android)
+- **Upstream**: https://github.com/DrKLO/Telegram (Official Telegram Android) — the remote is named **`origin`** here, not `upstream`. Upstream no longer tags releases; merge the `update to X.Y.Z` commit on `origin/master`
 - **Private Fork**: git@github.com:locutus3009/teleundopamine.git
 - **Custom Branch**: `nerovny/detox`
 
@@ -618,7 +623,7 @@ git remote -v
 **Check for new stable releases:**
 ```bash
 # List upstream tags (stable releases)
-git fetch upstream --tags
+git fetch origin --tags
 git tag -l | grep -E '^release-[0-9]+\.[0-9]+\.0$' | tail -10
 
 # Current version in your fork
@@ -630,7 +635,7 @@ grep APP_VERSION gradle.properties
 ```bash
 # From your custom branch
 git checkout nerovny/detox
-git fetch upstream --tags
+git fetch origin --tags
 
 # Merge a specific stable release (e.g., 12.1.0)
 git merge release-12.1.0
