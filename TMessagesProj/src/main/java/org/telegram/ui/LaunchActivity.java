@@ -3577,6 +3577,12 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (chat == null) {
             return 0;
         }
+        if (Detox.guardComments(mainFragmentsStack.isEmpty() ? null : mainFragmentsStack.get(mainFragmentsStack.size() - 1), chat)) {
+            if (dismissLoading != null) {
+                dismissLoading.run();
+            }
+            return 0;
+        }
         TLRPC.TL_messages_getDiscussionMessage req = new TLRPC.TL_messages_getDiscussionMessage();
         req.peer = MessagesController.getInputPeer(chat);
         req.msg_id = commentId != null ? messageId : (int) (long) threadId;

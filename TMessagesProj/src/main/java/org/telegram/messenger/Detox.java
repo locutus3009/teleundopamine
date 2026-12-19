@@ -56,10 +56,7 @@ public class Detox {
     public static final String MSG_OPEN_CHANNEL = "Cannot open non-subscribed channels from mobile (use desktop)";
     public static final String MSG_OPEN_BOT = "Cannot open non-subscribed bots from mobile (use desktop)";
     public static final String MSG_SUBSCRIBE = "Please use desktop Telegram to subscribe to new channels";
-    public static final String MSG_COMMENTS_NOT_SUBSCRIBED = "Subscribe to the channel first to view comments";
-    public static final String MSG_COMMENTS_BLOCKLISTED = "Comments are blocked for this channel (see blocked_comments.txt)";
-    public static final String MSG_DISCUSSION_NOT_SUBSCRIBED = "Subscribe to the channel first to view discussion";
-    public static final String MSG_DISCUSSION_BLOCKLISTED = "Discussion is blocked for this channel (see blocked_comments.txt)";
+    public static final String MSG_COMMENTS_BLOCKED = "Comments are disabled (join the discussion group from desktop)";
     public static final String MSG_SEARCH_BLOCKED = "Search is blocked for this chat (see blocked_chats.txt)";
     public static final String MSG_INVITE_BLOCKED = "Cannot join via invite links on mobile (use desktop)";
     public static final String MSG_SENSITIVE_BLOCKED = "Sensitive (18+) content is blocked on this build";
@@ -70,9 +67,7 @@ public class Detox {
     // ------------------------------------------------------------------
 
     private static final Set<String> BLOCKED_CHAT_NAMES = new HashSet<>();
-    private static final Set<String> BLOCKED_COMMENT_CHANNELS = new HashSet<>();
     private static boolean chatBlocklistLoaded;
-    private static boolean commentBlocklistLoaded;
 
     /**
      * Returns true once the asset has actually been read (or was found missing); false if the
@@ -124,17 +119,6 @@ public class Detox {
             chatBlocklistLoaded = load("blocked_chats.txt", BLOCKED_CHAT_NAMES);
         }
         return matches(BLOCKED_CHAT_NAMES, name);
-    }
-
-    /** blocked_comments.txt - channels we read but do not engage with. */
-    private static boolean isCommentBlocked(TLRPC.Chat chat) {
-        if (chat == null) {
-            return false;
-        }
-        if (!commentBlocklistLoaded) {
-            commentBlocklistLoaded = load("blocked_comments.txt", BLOCKED_COMMENT_CHANNELS);
-        }
-        return matches(BLOCKED_COMMENT_CHANNELS, chat.title);
     }
 
     // ------------------------------------------------------------------
@@ -263,15 +247,15 @@ public class Detox {
         return bulletin(fragment, MSG_SUBSCRIBE);
     }
 
-    /** Two tiers: not subscribed at all, or subscribed but listed in blocked_comments.txt. */
-    public static boolean guardComments(BaseFragment fragment, TLRPC.Chat chat, boolean discussion) {
-        if (isBlockedChat(chat)) {
-            return bulletin(fragment, discussion ? MSG_DISCUSSION_NOT_SUBSCRIBED : MSG_COMMENTS_NOT_SUBSCRIBED);
+    /**
+     * Channel comments, always, subscribed or not. A comment thread is a reply thread on a
+     * broadcast channel's post; threads inside a group (incl. a joined discussion group) pass.
+     */
+    public static boolean guardComments(BaseFragment fragment, TLRPC.Chat chat) {
+        if (!ChatObject.isChannelAndNotMegaGroup(chat)) {
+            return false;
         }
-        if (isCommentBlocked(chat)) {
-            return bulletin(fragment, discussion ? MSG_DISCUSSION_BLOCKLISTED : MSG_COMMENTS_BLOCKLISTED);
-        }
-        return false;
+        return bulletin(fragment, MSG_COMMENTS_BLOCKED);
     }
 
     /**

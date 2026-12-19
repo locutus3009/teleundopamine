@@ -26,12 +26,12 @@ Release builds are cheap enough to use as a checkpoint after every change. **The
 |---------|------|
 | Main source code | `TMessagesProj/src/main/java/org/telegram/` |
 | Runtime config files | `TMessagesProj/src/main/assets/` |
-| Blocklists (edit these) | Project root: `blocked_chats.txt`, `blocked_comments.txt` |
+| Blocklist (edit this) | Project root: `blocked_chats.txt` |
 | Build output | `TMessagesProj_App/build/outputs/apk/afat/` |
 
 ### The Detox Convention
 
-All fork policy lives in **one file**: `TMessagesProj/src/main/java/org/telegram/messenger/Detox.java`. It holds the kill-switch constants, the blocklists, the user-facing strings, the predicates and the guards. It has no upstream counterpart, so it can never conflict during a merge.
+All fork policy lives in **one file**: `TMessagesProj/src/main/java/org/telegram/messenger/Detox.java`. It holds the kill-switch constants, the blocklist, the user-facing strings, the predicates and the guards. It has no upstream counterpart, so it can never conflict during a merge.
 
 Upstream files contain only one-line bindings into it:
 
@@ -72,11 +72,11 @@ Each returns `true` meaning "blocked, bulletin shown, caller must return now".
 
 | `Detox` member | Blocks | Call sites |
 |---|---|---|
-| `guardOpen(f, Chat)` | Opening a channel/group we have not joined | `ChatActivity` — `URLSpanUserMention` handler, `didPressChannelAvatar()` (forward header + channel reply icon); `MessagesController` — `openChatOrProfileWith()` (story links), `openByUserName()` cached path, `openByUserName()` async callback |
+| `guardOpen(f, Chat)` | Opening a channel/group we have not joined | `ProfileActivity.openDiscussion()` (the linked discussion group / linked channel); `ChatActivity` — `URLSpanUserMention` handler, `didPressChannelAvatar()` (forward header + channel reply icon); `MessagesController` — `openChatOrProfileWith()` (story links), `openByUserName()` cached path, `openByUserName()` async callback |
 | `guardOpen(f, User)` | Opening a bot we have not added as a contact | `ChatActivity` — `URLSpanUserMention` handler, `didPressUserAvatar()` (forward headers only); `MessagesController` — `openChatOrProfileWith()`, `openByUserName()` cached path, `openByUserName()` async callback |
 | `guardOpenPeer(f, acct, peerId)` | Same, for a raw peer id | `LaunchActivity` — username-resolution callback (t.me / tg:// URL intents); `CommunitySheet` — tap on a "chats you can view" row, and `goToMessage` from the community-wide message search (13.x Communities feature) |
 | `guardSubscribe(f)` | Joining a channel/group from mobile (always) | `ProfileActivity.onJoinClicked()`; `ChatActivity` bottom-overlay JOIN button; `ArticleViewer.joinChannel()` (Instant View channel block — it sends `TL_channels_joinChannel` directly, bypassing `addUserToChat`, so it needs its own guard); `TopicsFragment.joinToGroup()` (forum JOIN); the "Join channel" item in the channel-recommendation preview menu (`ChatActivity`, `SharedMediaLayout`); `JoinGroupAlert` (reachable from star-subscription renewal, not only from invite links) |
-| `guardComments(f, chat, discussion)` | Comments/discussion: not subscribed, or listed in `blocked_comments.txt` | `ChatActivity.didPressCommentButton()` (`discussion=false`); `ProfileActivity.openDiscussion()` (`discussion=true`) |
+| `guardComments(f, chat)` | Channel comments — **always**, subscribed or not. Threads inside a group (including a joined discussion group) pass | `ChatActivity.didPressCommentButton()`; `LaunchActivity.runCommentRequest()` — the single sink for `t.me/channel/123?comment=…` / `?thread=…` links and for opening a channel message inside its thread |
 | `guardSearch(f, chat, user)` | In-chat search for chats named in `blocked_chats.txt` | `ChatActivity.openSearchWithText()`, `openSearchWithUser()`, `openSearchWithChat()` |
 | `guardSensitive(f)` | Revealing 18+ media | `ChatActivity.didPressRevealSensitiveContent()`; `SharedMediaLayout` cell-tap dispatcher (`isSensitive()` branch) |
 | `guardInviteLink(f)` | Joining via invite link on mobile (always) | `LaunchActivity` — `group != null` branch |
@@ -120,14 +120,14 @@ This is a fork of the official Telegram Android app with specific modifications 
 2. **Removing public channel discovery** - Hide unsubscribed public channels from all search results
 3. **Filtering global search** - Blocked chats are excluded from all search contexts
 4. **Mobile subscription blocking** - Require desktop for channel subscriptions to add intentional friction
-5. **Comment access control** - Block comments on non-subscribed channels and specific blocklisted channels
+5. **Comments disabled** - Channel comments are off everywhere; join the discussion group from desktop to talk
 6. **Link isolation** - Block navigation to non-subscribed channels via URLs, forwards, and @mentions
 7. **Invite link blocking** - Prevent joining groups/channels via invite links on mobile
 8. **Similar channels disabled** - Completely remove the "Similar Channels" recommendation feature
 
 **Current Base Version**: Telegram Android 13.2.2 (build 7303)
 **Package Name**: `org.telegram.messenger.detox`
-**Custom Features**: Chat blocklist, search filtering, channel discovery removal, mobile subscription blocking, comment control, link isolation, invite blocking, similar channels disabled, profile channel blocking, auto-update disabled
+**Custom Features**: Chat blocklist, search filtering, channel discovery removal, mobile subscription blocking, comments disabled, link isolation, invite blocking, similar channels disabled, profile channel blocking, auto-update disabled
 
 ---
 
@@ -141,17 +141,16 @@ Most of the fork's blocks do not remove a capability, they *relocate* it to the 
 
 Consequences worth remembering:
 - Every JOIN path must be guarded, including the ones that do not go through `MessagesController.addUserToChat` — Instant View sends `TL_channels_joinChannel` on its own.
-- Comment access is two-tier: not subscribed at all (blocked automatically), or subscribed but listed in `blocked_comments.txt` (opt-in read-only mode).
+- Comments are off entirely, even on subscribed channels. If a channel's discussion is worth taking part in, join its discussion group on desktop: it then becomes an ordinary chat in the dialog list, with its own notifications. The "Discussion" button in a channel profile follows the normal join rule (`guardOpen` on the linked group), so it works exactly when you have joined that group.
 - The blocks are **silent where possible and explanatory where not**. A search that would reach the public web returns an empty list rather than an error; a tap that you deliberately made must tell you why it did nothing.
 
-### Blocklists
+### Blocklist
 
-Two text files, loaded lazily from assets, case-insensitive substring match. There is deliberately no runtime UI: editing source and rebuilding *is* the friction.
+One text file, loaded lazily from assets, case-insensitive substring match. There is deliberately no runtime UI: editing source and rebuilding *is* the friction.
 
 | | Edit here | Deployed to |
 |---|---|---|
 | Chats where search is blocked, and which are hidden from search results | `blocked_chats.txt` (project root) | `TMessagesProj/src/main/assets/blocked_chats.txt` |
-| Subscribed channels you want to read but not engage with | `blocked_comments.txt` (project root) | `TMessagesProj/src/main/assets/blocked_comments.txt` |
 
 ```bash
 nano blocked_chats.txt
@@ -208,9 +207,11 @@ Use this checklist after any modification. Each feature has specific verificatio
 ### Comment Access Control
 | Test Case | Steps | Expected Result |
 |-----------|-------|-----------------|
-| Non-subscribed comments blocked | 1. Open non-subscribed channel post 2. Tap comments button | Notification: "Subscribe to the channel first to view comments" |
-| Blocklisted comments blocked | 1. Add subscribed channel to `blocked_comments.txt` 2. Copy to assets 3. Rebuild 4. Tap comments | Notification: "Comments are blocked for this channel (see blocked_comments.txt)" |
-| Discussion blocked (not subscribed) | 1. Open non-subscribed channel profile 2. Tap Discussion | Notification: "Subscribe to the channel first to view discussion" |
+| Comments blocked (subscribed channel) | 1. Open a subscribed channel 2. Tap the comments button under a post | Notification: "Comments are disabled (join the discussion group from desktop)" |
+| Comments blocked (non-subscribed channel) | Same, in a non-subscribed channel preview | Same notification |
+| Comment link blocked | 1. Tap a `t.me/channel/123?comment=456` link | Same notification; nothing opens, no stuck loading spinner |
+| Discussion, group joined | 1. Join a channel's discussion group on desktop 2. In the channel profile tap Discussion | The group opens as a normal chat; reply threads inside it work |
+| Discussion, group not joined | 1. In a channel profile whose discussion group you have not joined, tap Discussion | Notification: "Cannot open non-subscribed channels from mobile (use desktop)" |
 
 ### Link Blocking
 | Test Case | Steps | Expected Result |
@@ -311,17 +312,12 @@ Three blocking messages **changed wording** in the Detox consolidation (forward 
 
    **Note**: `local.properties` is gitignored and will never be committed to version control.
 
-3. **Configure blocklists** (optional):
+3. **Configure the blocklist** (optional):
    ```bash
    # Chat blocklist
    cp blocked_chats.txt.example blocked_chats.txt
    # Edit blocked_chats.txt with chat names to block
    cp blocked_chats.txt TMessagesProj/src/main/assets/blocked_chats.txt
-
-   # Comment blocklist
-   cp blocked_comments.txt.example blocked_comments.txt
-   # Edit blocked_comments.txt with channels to block comments
-   cp blocked_comments.txt TMessagesProj/src/main/assets/blocked_comments.txt
    ```
 
 4. **Build the APK**:
@@ -478,14 +474,6 @@ cp blocked_chats.txt TMessagesProj/src/main/assets/blocked_chats.txt
 adb install -r TMessagesProj_App/build/outputs/apk/afat/release/app.apk
 ```
 
-**Update Comment Blocklist**
-```bash
-nano blocked_comments.txt  # Edit comment blocklist
-cp blocked_comments.txt TMessagesProj/src/main/assets/blocked_comments.txt
-./gradlew assembleAfatRelease
-adb install -r TMessagesProj_App/build/outputs/apk/afat/release/app.apk
-```
-
 **Rebuild & Reinstall (Quick)**
 ```bash
 ./gradlew assembleAfatRelease
@@ -528,8 +516,6 @@ Note: R8 minification is disabled for all build types, resulting in larger APKs 
 
 - **Chat blocklist (edit)**: `blocked_chats.txt` (project root)
 - **Chat blocklist (deployed)**: `TMessagesProj/src/main/assets/blocked_chats.txt`
-- **Comment blocklist (edit)**: `blocked_comments.txt` (project root)
-- **Comment blocklist (deployed)**: `TMessagesProj/src/main/assets/blocked_comments.txt`
 - **API credentials**: `local.properties` (gitignored)
 - **Release APK**: `TMessagesProj_App/build/outputs/apk/afat/release/app.apk`
 - **Debug APK**: `TMessagesProj_App/build/outputs/apk/afat/debug/app.apk`

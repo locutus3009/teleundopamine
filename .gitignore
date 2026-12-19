@@ -18,5 +18,3 @@ TMessagesProj/jni/ffmpeg/build_android
 # Custom: Ignore personal blocklist files (use .example as template)
 blocked_chats.txt
 TMessagesProj/src/main/assets/blocked_chats.txt
-blocked_comments.txt
-TMessagesProj/src/main/assets/blocked_comments.txt

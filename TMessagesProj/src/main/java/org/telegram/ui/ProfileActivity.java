@@ -7214,7 +7214,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         if (chatInfo == null || chatInfo.linked_chat_id == 0) {
             return;
         }
-        if (Detox.guardComments(this, currentChat, true)) {
+        if (Detox.guardOpen(this, getMessagesController().getChat(chatInfo.linked_chat_id))) {
             return;
         }
         Bundle args = new Bundle();

@@ -42984,7 +42984,7 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressCommentButton(ChatMessageCell cell) {
-            if (Detox.guardComments(ChatActivity.this, currentChat, false)) {
+            if (Detox.guardComments(ChatActivity.this, currentChat)) {
                 return;
             }
 
