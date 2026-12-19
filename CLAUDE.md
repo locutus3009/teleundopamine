@@ -87,7 +87,7 @@ Each returns `true` meaning "blocked, bulletin shown, caller must return now".
 | `Detox` member | Filters out | Call sites |
 |---|---|---|
 | `isBlockedChat(chat)` | Channels/groups we have not joined | `SearchAdapterHelper` global-search loop |
-| `isBlockedUser(user)` | Non-contact bots | `SearchAdapterHelper` global-search loop |
+| `isBlockedUser(user)` | Non-contact bots | `SearchAdapterHelper` global-search loop; `DialogsBotsAdapter` (the "Apps" tab in global search) global-results loop |
 | `isBlockedMessage(acct, msg)` | Messages posted in channels we have not joined | `PostsSearchContainer`; `HashtagsSearchAdapter`; `DialogsSearchAdapter` inline hashtag preview |
 | `isNameBlockedMessage(acct, msg)` | Messages from chats named in `blocked_chats.txt` | `DialogsSearchAdapter` message-search loop |
 | `isBlockedByName(obj)` | Users/chats named in `blocked_chats.txt` | `DialogsSearchAdapter.filter()` |
@@ -100,12 +100,15 @@ The upstream code stays live behind each flag.
 | `Detox` member | Suppresses | Call sites |
 |---|---|---|
 | `SENSITIVE_BLOCKED` | 18+ content, everywhere | `MessagesController.showSensitiveContent()` (read), `setContentSettings()` (write), `getContentSettings()` callback (strips `"sensitive"` from `ignoreRestrictionReasons`); `ThemeActivity.updateRowsIds()` (hides the Settings toggle) |
-| `RECOMMENDATIONS_BLOCKED` | Similar Channels / Similar Bots | `MessagesController.getChannelRecommendations()` — returns null, so every consumer hides itself |
+| `RECOMMENDATIONS_BLOCKED` | Similar Channels / Similar Bots; Popular Apps | `MessagesController.getChannelRecommendations()` — returns null, so every consumer hides itself; `DialogsBotsAdapter.PopularBots.load()` — marks the list ended without `bots.getPopularAppBots`, so the "Popular apps" section of the Apps tab and `StarAppsSheet` stay empty (no endless loading placeholder) |
 | `PUBLIC_POSTS_BLOCKED` | The "Public posts" surfaces | `SearchViewPager.updateItems()` (global-search tab); `ChatActivity` hashtag tab strip — `getItemCount()` **and** `defaultSearchPage` (**hard-coupled: desyncing them makes `scrollToTab(2)` target a tab that is not there and crash**); `DialogsSearchAdapter` inline hashtag-preview request; the **"Posts" tab** in global search (`SearchViewPager`) plus `PostsSearchContainer.load()` — that tab used to send the raw query out and filter results only post-hoc |
 | `PROFILE_CHANNEL_BLOCKED` | The "Personal Channel" row in user profiles | `ProfileActivity.updateRowsIds()` |
-| `AI_EDITOR_BLOCKED` | The AI Editor. **12.8.1 deleted upstream's own server gate** — `aiEditorAvailable()` and the `ai_compose_styles` app_config key are gone, so this constant is now the *only* thing hiding the feature | `ChatActivityEnterView.showAiButton()` (also covers the 13.x `richDraftActive` term), `ChatAttachAlert.showAiButton()`, `CaptionPhotoViewer.showAiButton()`, `LinkManager.handleAiStyle()` (the `t.me/addstyle` deep link), `PremiumPreviewFragment` (drops the Premium feature row); the 13.x Rich Editor — `RichEditor` and `RichEditorToolbar`, each hides `aiButton` (opens `RichAIComposeSheet`) and `aiStyleButton` |
+| `AI_EDITOR_BLOCKED` | The AI Editor. **12.8.1 deleted upstream's own server gate** — `aiEditorAvailable()` and the `ai_compose_styles` app_config key are gone, so this constant is now the *only* thing hiding the feature | `ChatActivityEnterView.showAiButton()` (also covers the 13.x `richDraftActive` term), `ChatAttachAlert.showAiButton()`, `CaptionPhotoViewer.showAiButton()`, `LinkManager.handleAiStyle()` (the `t.me/addstyle` deep link), `PremiumPreviewFragment` (drops the Premium feature row); the 13.x Rich Editor — `RichEditor` and `RichEditorToolbar`, each hides `aiButton` (opens `RichAIComposeSheet`) and `aiStyleButton`. **13.4 added entry points that bypass the AI button**, each bound separately: `ChatActivityEnterView.canOpenAiEditor()` ("Rewrite with AI" in the send-button long-press menu); `AiAlways.get()` ("Always use AI in this chat" — rewrites every message on send; the setting is **server-synced**, so a value set on another device would apply here without this); `DictationController.aiAllowed()` (the Enhance / styles / translate island after dictation, and its long-press-send variant); the voice-live field: `ChatActivityEnterView`'s `enhanceAllowed()` (Enhance pill) and `VoiceLiveController.onEditMenuClick()` (the ⋮ AI styles menu, silent). Speech-to-text itself is on-device and is **not** blocked |
 | `PACK_SEARCH_BLOCKED` | Global public sticker/emoji **pack** search — the "Global Search Result" carousel with its add-pack CTA. New in 12.8; upstream itself had it commented out at 12.6.4 and switched it back on. Searching *installed* packs is unaffected — it never reaches this method | `MediaDataController.searchStickerSets()` — returns an empty list |
 | `GUEST_BOT_HINTS_BLOCKED` | Server-ranked "guest bots" merged into the `@`-mention autocomplete | `MentionsAdapter` |
+| `NEWS_FEED_BLOCKED` | The 13.4 **News** main tab — both "For You" (`feed.getForYou`, algorithmic) and the plain `feed.getFeed` — plus its ads, interest categories and the "add to News" membership button in channels. Every feed request originates from the News screens | `MessagesController.newsFeedAllowed()` — returns false; the tab bar falls back to Contacts, `ChatActivity.isNewsChannel()` goes false |
+| `FEED_TELEMETRY_BLOCKED` | 13.4 read telemetry. **Not gated by the feed** — upstream sends it from every chat and the chat list: per-post time on screen, share of the post seen, link/IV/media opens, chat-list previews (`list_view`), feed like/dislike. It is the recommender's training data | `FeedReports.Reads.flush()` — skips `messages.reportReadMetrics`; `FeedReports.Env.send()` — answers `DENIED` for `messages.reportFeedEvents`, which drops the batch (any other answer keeps it on disk and retries) |
+| `SIM_DIAGNOSTICS_BLOCKED` | 13.4 `account.reportSimBindDiagnostics` (SIM/subscription observations; server-enabled per account) | `SimBindDiagnostics.isEnabled()` |
 
 ### Not policy — plain build config
 `BuildVars.java`: `CHECK_UPDATES = false` (no in-app update prompts), `APP_ID` / `APP_HASH` from `local.properties`.
@@ -125,7 +128,7 @@ This is a fork of the official Telegram Android app with specific modifications 
 7. **Invite link blocking** - Prevent joining groups/channels via invite links on mobile
 8. **Similar channels disabled** - Completely remove the "Similar Channels" recommendation feature
 
-**Current Base Version**: Telegram Android 13.2.2 (build 7303)
+**Current Base Version**: Telegram Android 13.4.6 (build 7421)
 **Package Name**: `org.telegram.messenger.detox`
 **Custom Features**: Chat blocklist, search filtering, channel discovery removal, mobile subscription blocking, comments disabled, link isolation, invite blocking, similar channels disabled, profile channel blocking, auto-update disabled
 
@@ -260,12 +263,25 @@ Use this checklist after any modification. Each feature has specific verificatio
 | No AI button in media captions | 1. Attach a photo 2. Type several lines in the caption (both caption positions) 3. Open the photo viewer and type a caption there | The AI star button never appears in any of them |
 | AI style deep link inert | 1. Tap a `t.me/addstyle?slug=...` link | Nothing opens |
 | No AI Editor row in Premium | 1. Open the Telegram Premium screen 2. Scroll the feature carousel | No "AI Editor" row |
+| No "Rewrite with AI" on send | 1. Type text 2. Long-press the send button | Send options only; no "Rewrite with AI" / "Turn Off Auto-Rewrite" item |
+| No AI island after dictation | 1. Dictate a message (speech-to-text) | Text lands in the field as usual; no Enhance / styles island appears above the input |
+| No AI in voice-live field | 1. Record a voice message with live text 2. Pause | No Enhance pill; the ⋮ next to Edit does nothing |
+| Speech-to-text still works | 1. Dictate 2. Transcribe a received voice message | Both work |
+
+### News Feed / Telemetry
+| Test Case | Steps | Expected Result |
+|-----------|-------|-----------------|
+| No News tab | 1. Look at the bottom tab bar | Contacts (and Calls, if enabled) as before; no News tab |
+| No News button in channels | 1. Open a channel you are not in | Plain JOIN (blocked as usual); no News membership pill / "add to News" offer |
+| No read telemetry | 1. `adb logcat` while scrolling a channel (debug build with logs) | No `reportReadMetrics` / `reportFeedEvents` requests |
 
 ### Pack Search / Guest Bots
 | Test Case | Steps | Expected Result |
 |-----------|-------|-----------------|
 | No global pack search | 1. Open the emoji/sticker keyboard panel 2. Type into its search box | Only *installed* packs match. No "Global Search Result" carousel of public packs, no add-pack button |
 | No guest-bot suggestions | 1. Type `@` in a chat | Only your own inline bots are suggested; no server-ranked "guest bots" |
+| No Popular Apps | 1. Global search → Apps tab, empty query | Only your own recent apps; no "Popular apps" section, no endless loading placeholder |
+| No global bot search | 1. Apps tab, search for a bot you have not added as a contact | It does not appear |
 
 ### JOIN Paths (all six must stay blocked)
 | Test Case | Steps | Expected Result |
@@ -280,8 +296,8 @@ Use this checklist after any modification. Each feature has specific verificatio
 | Edition name displayed | 1. Open Settings 2. Scroll to bottom | Shows "Nikolay Nerovny edition (detox)" below version |
 | App name correct | 1. Look at app in launcher | Shows "Telegram (detox)" |
 
-### Note for this cycle's testing
-Three blocking messages **changed wording** in the Detox consolidation (forward header, story channel link, channel reply icon). They now say *"Cannot open non-subscribed channels from mobile (use desktop)"* instead of *"Subscribing to channels on mobile is disabled. Please use desktop."* — this is intentional string unification, not a merge regression.
+### Note for this cycle's testing (13.4.6)
+New in this merge: the News feed, read telemetry, SIM diagnostics, the new AI entry points and the Apps tab (Popular Apps, global bot search) — see the **News Feed / Telemetry**, **AI Editor Hidden** and **Pack Search / Guest Bots** tables. `ChatActivityEnterView` was largely rewritten upstream in 13.4; its AI bindings were re-anchored by hand, so test the AI cases there first.
 
 ---
 
@@ -289,7 +305,7 @@ Three blocking messages **changed wording** in the Detox consolidation (forward 
 
 ### Prerequisites
 
-1. **Android SDK + NDK 21.4.7075529** (`sdk.dir` in `local.properties`). Android Studio is not required and is not installed here — everything runs through `./gradlew`.
+1. **Android SDK + NDK 27.2.12479018 and 28.2.13676358** (the latter for the widget-sandbox submodule; Gradle installs a missing NDK on its own, which makes the first build after a merge long) (`sdk.dir` in `local.properties`). Android Studio is not required and is not installed here — everything runs through `./gradlew`.
 2. **JDK 17** (`org.gradle.java.home` in `gradle.properties`)
 3. **Telegram API credentials** from https://my.telegram.org/apps
 
@@ -369,7 +385,7 @@ adb logcat                                                         # runtime log
 ```
 Error: NDK is not installed
 ```
-**Fix**: Tools → SDK Manager → SDK Tools → Check "NDK (Side by side)" → Install NDK 21.4.7075529
+**Fix**: Tools → SDK Manager → SDK Tools → Check "NDK (Side by side)" → Install NDK 27.2.12479018 and 28.2.13676358
 
 **NDK Corrupted**
 ```

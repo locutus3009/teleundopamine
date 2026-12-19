@@ -48,6 +48,9 @@ public class Detox {
     public static final boolean AI_EDITOR_BLOCKED = true;
     public static final boolean PACK_SEARCH_BLOCKED = true;
     public static final boolean GUEST_BOT_HINTS_BLOCKED = true;
+    public static final boolean NEWS_FEED_BLOCKED = true;
+    public static final boolean FEED_TELEMETRY_BLOCKED = true;
+    public static final boolean SIM_DIAGNOSTICS_BLOCKED = true;
 
     // ------------------------------------------------------------------
     // User-facing strings. One string per event, one bulletin style.

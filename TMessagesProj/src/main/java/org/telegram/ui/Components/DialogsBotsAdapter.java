@@ -342,6 +342,7 @@ public class DialogsBotsAdapter extends UniversalAdapter {
                         if (!(peer instanceof TLRPC.TL_peerUser)) continue;
                         TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(peer.user_id);
                         if (user == null || !user.bot) continue;
+                        if (org.telegram.messenger.Detox.isBlockedUser(user)) continue;
                         if (userIds.contains(user.id))
                             continue;
                         userIds.add(user.id);
@@ -548,6 +549,11 @@ public class DialogsBotsAdapter extends UniversalAdapter {
 
         public void load() {
             if (loading || endReached) return;
+            if (org.telegram.messenger.Detox.RECOMMENDATIONS_BLOCKED) {
+                endReached = true;
+                whenUpdated.run();
+                return;
+            }
             loading = true;
 
             if (!cacheLoaded) {
