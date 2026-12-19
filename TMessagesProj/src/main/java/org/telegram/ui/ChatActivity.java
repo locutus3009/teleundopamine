@@ -37594,6 +37594,9 @@ public class ChatActivity extends BaseFragment implements
 
     private void openDiscussionMessageChat(long chatId, MessageObject originalMessage, int messageId, long linkedChatId, int maxReadId, int highlightMsgId, MessageObject fallbackMessage) {
         TLRPC.Chat chat = getMessagesController().getChat(chatId);
+        if (Detox.guardComments(this, chat)) {
+            return;
+        }
         TLRPC.TL_messages_getDiscussionMessage req = new TLRPC.TL_messages_getDiscussionMessage();
         req.peer = MessagesController.getInputPeer(chat);
         req.msg_id = messageId;
@@ -43730,10 +43733,6 @@ public class ChatActivity extends BaseFragment implements
 
         @Override
         public void didPressCommentButton(ChatMessageCell cell) {
-            if (Detox.guardComments(ChatActivity.this, currentChat)) {
-                return;
-            }
-
             MessageObject.GroupedMessages group = cell.getCurrentMessagesGroup();
             MessageObject message;
             if (group != null && !group.messages.isEmpty()) {

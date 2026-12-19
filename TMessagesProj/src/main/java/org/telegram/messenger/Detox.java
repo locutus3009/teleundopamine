@@ -251,14 +251,23 @@ public class Detox {
     }
 
     /**
-     * Channel comments, always, subscribed or not. A comment thread is a reply thread on a
-     * broadcast channel's post; threads inside a group (incl. a joined discussion group) pass.
+     * Channel comments, always, subscribed or not. `chat` is the chat a thread is opened in:
+     * the channel itself, or its discussion group (the Replies chat opens threads there).
+     * Threads in a discussion group we have joined, and in ordinary groups, pass.
      */
     public static boolean guardComments(BaseFragment fragment, TLRPC.Chat chat) {
-        if (!ChatObject.isChannelAndNotMegaGroup(chat)) {
+        if (!isCommentThread(chat)) {
             return false;
         }
         return bulletin(fragment, MSG_COMMENTS_BLOCKED);
+    }
+
+    /** Unknown membership (no chat, or only a min chat) counts as not joined. */
+    private static boolean isCommentThread(TLRPC.Chat chat) {
+        if (chat == null || ChatObject.isChannelAndNotMegaGroup(chat)) {
+            return true;
+        }
+        return chat.has_link && (chat.min || ChatObject.isNotInChat(chat));
     }
 
     /**
